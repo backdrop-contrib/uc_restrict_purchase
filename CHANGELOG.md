@@ -1,6 +1,8 @@
 # Changelog
 
-## 1.x-1.0.0-beta3 (unreleased)
+## 1.x-1.0.0-beta3 (2026-12-04)
+
+Git tag: `1.x-1.0.0-beta3`.
 
 ### Added
 - Regions: Store > Configuration > Regions groups the store's countries into named regions, with a default region for the rest.
