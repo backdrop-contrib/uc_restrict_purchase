@@ -11,7 +11,9 @@
 - The region check runs on every checkout submission that can open the review page, not only the "Review order" button.
 - The Region restriction feature form refuses a feature that belongs to another product (Ubercart's feature edit page does not check the feature ID in the URL against the product).
 
-## 1.x-1.0.0-beta2 (unreleased)
+## 1.x-1.0.0-beta2 (2026-11-04)
+
+Git tag: `1.x-1.0.0-beta2`.
 
 ### Added
 - Items the user may no longer buy (restricted after adding, or role lost) are removed from the cart with a message.
