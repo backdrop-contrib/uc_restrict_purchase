@@ -1,0 +1,10 @@
+{
+    "_config_name": "uc_restrict_purchase.regions",
+    "regions": {},
+    "default_region": "",
+    "countries": {},
+    "address": "billing",
+    "action": "switch",
+    "message_switch": "@product has been changed from @old to @new to match your address in @country. Please check the new total below.",
+    "message_refuse": "@product (@option) cannot be bought for an address in @country."
+}

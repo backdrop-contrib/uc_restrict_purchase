@@ -14,7 +14,477 @@ function uc_restrict_purchase_config_info() {
     'label' => t('Restrict Purchase settings'),
     'group' => t('Configuration'),
   );
+  $prefixes['uc_restrict_purchase.regions'] = array(
+    'label' => t('Restrict Purchase regions'),
+    'group' => t('Configuration'),
+  );
   return $prefixes;
+}
+
+/**
+ * Implements hook_menu().
+ */
+function uc_restrict_purchase_menu() {
+  $items['admin/store/settings/regions'] = array(
+    'title' => 'Regions',
+    'description' => 'Group countries into regions, for products whose SKUs are each for some regions only.',
+    'page callback' => 'backdrop_get_form',
+    'page arguments' => array('uc_restrict_purchase_regions_form'),
+    'access arguments' => array('administer store'),
+    'file' => 'uc_restrict_purchase.admin.inc',
+  );
+  return $items;
+}
+
+/**
+ * Implements hook_theme().
+ */
+function uc_restrict_purchase_theme() {
+  return array(
+    'uc_restrict_purchase_form_table' => array(
+      'render element' => 'element',
+      'file' => 'uc_restrict_purchase.admin.inc',
+    ),
+  );
+}
+
+/**
+ * Returns the regions.
+ *
+ * @return array
+ *   Region labels keyed by machine name.
+ */
+function uc_restrict_purchase_regions() {
+  return (array) config_get('uc_restrict_purchase.regions', 'regions');
+}
+
+/**
+ * Finds the region a country is in.
+ *
+ * @param int $country_id
+ *   An Ubercart country ID.
+ *
+ * @return string
+ *   The region's machine name: the country's own, else the default region,
+ *   else '' (in no region).
+ */
+function uc_restrict_purchase_country_region($country_id) {
+  $config = config('uc_restrict_purchase.regions');
+  $regions = uc_restrict_purchase_regions();
+  $countries = (array) $config->get('countries');
+  if ($country_id && isset($countries[$country_id]) && isset($regions[$countries[$country_id]])) {
+    return $countries[$country_id];
+  }
+  $default = (string) $config->get('default_region');
+  return isset($regions[$default]) ? $default : '';
+}
+
+/**
+ * Loads Region restriction features.
+ *
+ * @param int|null $nid
+ *   A product node ID, or NULL for every product.
+ *
+ * @return array
+ *   Feature rows keyed by pfid: pfid, nid, model, regions (array of machine
+ *   names), swap_group.
+ */
+function uc_restrict_purchase_region_features($nid = NULL) {
+  $cache = &backdrop_static(__FUNCTION__, array());
+  $key = $nid === NULL ? 'all' : (int) $nid;
+  if (!isset($cache[$key])) {
+    $query = db_select('uc_restrict_purchase_region', 'r')->fields('r');
+    if ($nid !== NULL) {
+      $query->condition('nid', $nid);
+    }
+    $cache[$key] = array();
+    foreach ($query->orderBy('pfid')->execute() as $row) {
+      $row->regions = array_filter(explode(',', $row->regions));
+      $cache[$key][$row->pfid] = $row;
+    }
+  }
+  return $cache[$key];
+}
+
+/**
+ * Implements hook_uc_product_feature().
+ */
+function uc_restrict_purchase_uc_product_feature() {
+  $features[] = array(
+    'id' => 'uc_restrict_purchase_region',
+    'title' => t('Region restriction'),
+    'callback' => 'uc_restrict_purchase_region_feature_form',
+    'delete' => 'uc_restrict_purchase_region_feature_delete',
+  );
+  return $features;
+}
+
+/**
+ * Form builder for the Region restriction product feature.
+ *
+ * @see uc_restrict_purchase_region_feature_form_validate()
+ * @see uc_restrict_purchase_region_feature_form_submit()
+ * @ingroup forms
+ */
+function uc_restrict_purchase_region_feature_form($form, &$form_state, $node, $feature) {
+  $regions = uc_restrict_purchase_regions();
+  if (!$regions) {
+    $form['no_regions'] = array(
+      '#markup' => '<p>' . t('There are no regions yet. <a href="!url">Add regions</a> first.', array('!url' => url('admin/store/settings/regions'))) . '</p>',
+    );
+    return $form;
+  }
+
+  $row = NULL;
+  if (!empty($feature['pfid'])) {
+    $features = uc_restrict_purchase_region_features($node->nid);
+    $row = isset($features[$feature['pfid']]) ? $features[$feature['pfid']] : NULL;
+  }
+
+  $form['uc_restrict_purchase_model'] = array(
+    '#type' => 'select',
+    '#title' => t('SKU'),
+    '#options' => uc_product_get_models($node->nid),
+    '#default_value' => $row ? $row->model : '',
+    '#description' => t('"Any" restricts every SKU of the product that has no restriction of its own.'),
+  );
+  $form['uc_restrict_purchase_regions'] = array(
+    '#type' => 'checkboxes',
+    '#title' => t('Can be bought for addresses in'),
+    '#options' => array_map('check_plain', $regions),
+    '#default_value' => $row ? $row->regions : array(),
+    '#required' => TRUE,
+    '#description' => t('<a href="!url">Regions</a> are set under Store > Configuration.', array('!url' => url('admin/store/settings/regions'))),
+  );
+  $form['uc_restrict_purchase_swap_group'] = array(
+    '#type' => 'textfield',
+    '#title' => t('Swap group'),
+    '#default_value' => $row ? $row->swap_group : '',
+    '#maxlength' => 64,
+    '#size' => 20,
+    '#description' => t('SKUs of this product with the same swap group are the same thing for different regions (for example "1yr" on the UK, Europe and World one-year SKUs). At checkout an item is switched to the SKU in its group for the address\'s region. Leave empty to refuse instead.'),
+    '#states' => array(
+      'invisible' => array(':input[name="uc_restrict_purchase_model"]' => array('value' => '')),
+    ),
+  );
+  return $form;
+}
+
+/**
+ * Form validation handler for uc_restrict_purchase_region_feature_form().
+ *
+ * One feature per SKU, and within a swap group each region has one SKU, or
+ * the switch would not know which to choose.
+ */
+function uc_restrict_purchase_region_feature_form_validate($form, &$form_state) {
+  $values = $form_state['values'];
+  $pfid = isset($values['pfid']) ? $values['pfid'] : 0;
+  $model = $values['uc_restrict_purchase_model'];
+  $group = $model === '' ? '' : trim($values['uc_restrict_purchase_swap_group']);
+  $mine = array_filter($values['uc_restrict_purchase_regions']);
+  $regions = uc_restrict_purchase_regions();
+
+  foreach (uc_restrict_purchase_region_features($values['nid']) as $other) {
+    if ($other->pfid == $pfid) {
+      continue;
+    }
+    if ($other->model === $model) {
+      form_set_error('uc_restrict_purchase_model', $model === ''
+        ? t('This product already has a Region restriction for any SKU.')
+        : t('SKU %sku already has a Region restriction.', array('%sku' => $model)));
+    }
+    elseif ($group !== '' && $other->swap_group === $group) {
+      $overlap = array_intersect($mine, $other->regions);
+      if ($overlap) {
+        $labels = array();
+        foreach ($overlap as $name) {
+          $labels[] = isset($regions[$name]) ? $regions[$name] : $name;
+        }
+        form_set_error('uc_restrict_purchase_regions', t('SKU %sku in swap group %group is already for %regions. Each region can have only one SKU in a group.', array(
+          '%sku' => $other->model,
+          '%group' => $group,
+          '%regions' => implode(', ', $labels),
+        )));
+      }
+    }
+  }
+}
+
+/**
+ * Form submission handler for uc_restrict_purchase_region_feature_form().
+ */
+function uc_restrict_purchase_region_feature_form_submit($form, &$form_state) {
+  $values = $form_state['values'];
+  $regions = uc_restrict_purchase_regions();
+  $row = array(
+    'pfid' => isset($values['pfid']) ? $values['pfid'] : NULL,
+    'nid' => $values['nid'],
+    'model' => $values['uc_restrict_purchase_model'],
+    'regions' => array_values(array_filter($values['uc_restrict_purchase_regions'])),
+    'swap_group' => $values['uc_restrict_purchase_model'] === '' ? '' : trim($values['uc_restrict_purchase_swap_group']),
+  );
+
+  $labels = array();
+  foreach ($row['regions'] as $name) {
+    $labels[] = isset($regions[$name]) ? $regions[$name] : $name;
+  }
+  $description = t('<strong>SKU:</strong> @sku<br />', array('@sku' => $row['model'] === '' ? t('Any') : $row['model']));
+  $description .= t('<strong>Regions:</strong> @regions', array('@regions' => implode(', ', $labels)));
+  if ($row['swap_group'] !== '') {
+    $description .= '<br />' . t('<strong>Swap group:</strong> @group', array('@group' => $row['swap_group']));
+  }
+
+  $data = array(
+    'pfid' => $row['pfid'],
+    'nid' => $row['nid'],
+    'fid' => 'uc_restrict_purchase_region',
+    'description' => $description,
+  );
+  $form_state['redirect'] = uc_product_feature_save($data);
+
+  $row['pfid'] = $data['pfid'];
+  $row['regions'] = implode(',', $row['regions']);
+  db_merge('uc_restrict_purchase_region')
+    ->key(array('pfid' => $row['pfid']))
+    ->fields($row)
+    ->execute();
+  backdrop_static_reset('uc_restrict_purchase_region_features');
+}
+
+/**
+ * Deletes a Region restriction feature's row (Ubercart deletes the feature).
+ *
+ * @param int $pfid
+ *   The product feature ID.
+ */
+function uc_restrict_purchase_region_feature_delete($pfid) {
+  db_delete('uc_restrict_purchase_region')
+    ->condition('pfid', $pfid)
+    ->execute();
+  backdrop_static_reset('uc_restrict_purchase_region_features');
+}
+
+/**
+ * Finds the Region restriction that applies to a SKU of a product.
+ *
+ * @param int $nid
+ *   The product node ID.
+ * @param string $model
+ *   The SKU.
+ *
+ * @return object|null
+ *   The SKU's own feature row, else the product's "any SKU" row, else NULL
+ *   (not restricted by region).
+ */
+function uc_restrict_purchase_region_rule($nid, $model) {
+  $any = NULL;
+  foreach (uc_restrict_purchase_region_features($nid) as $row) {
+    if ($row->model === $model) {
+      return $row;
+    }
+    if ($row->model === '') {
+      $any = $row;
+    }
+  }
+  return $any;
+}
+
+/**
+ * Implements hook_form_FORM_ID_alter() for uc_cart_checkout_form().
+ *
+ * Adds the region check after Ubercart's own validation, which is what
+ * copies the addresses into the order.
+ */
+function uc_restrict_purchase_form_uc_cart_checkout_form_alter(&$form, &$form_state) {
+  // Setting #validate stops the form's default validator being added, so add
+  // it first.
+  if (empty($form['#validate'])) {
+    $form['#validate'][] = 'uc_cart_checkout_form_validate';
+  }
+  $form['#validate'][] = 'uc_restrict_purchase_checkout_validate';
+}
+
+/**
+ * Form validation handler for uc_cart_checkout_form(): the region check.
+ *
+ * Runs on "Review order" once every pane is valid. Each order product whose
+ * SKU has a Region restriction is checked against the region of the address
+ * country. A mismatch is switched to the SKU in the same swap group for that
+ * region (cart and order both, so the review page shows the new price), or
+ * refused with an error that keeps the customer on the checkout page.
+ */
+function uc_restrict_purchase_checkout_validate($form, &$form_state) {
+  $trigger = isset($form_state['triggering_element']['#parents']) ? $form_state['triggering_element']['#parents'] : array();
+  if (end($trigger) !== 'continue' || empty($form_state['checkout_valid']) || !uc_restrict_purchase_region_features()) {
+    return;
+  }
+  $order = $form_state['storage']['order'];
+  if (empty($order->products)) {
+    return;
+  }
+
+  $config = config('uc_restrict_purchase.regions');
+  $country_id = $order->billing_country;
+  if ($config->get('address') == 'delivery' && uc_order_is_shippable($order) && !empty($order->delivery_country)) {
+    $country_id = $order->delivery_country;
+  }
+  $region = uc_restrict_purchase_country_region($country_id);
+  $regions = uc_restrict_purchase_regions();
+  $country = $country_id ? uc_country_get_by_id($country_id) : t('an unknown country');
+  $switch = $config->get('action') == 'switch';
+
+  $swaps = array();
+  foreach ($order->products as $product) {
+    $rule = uc_restrict_purchase_region_rule($product->nid, $product->model);
+    if (!$rule || ($region !== '' && in_array($region, $rule->regions))) {
+      continue;
+    }
+
+    $target = NULL;
+    if ($switch && $region !== '' && $rule->swap_group !== '') {
+      foreach (uc_restrict_purchase_region_features($product->nid) as $row) {
+        if ($row->pfid != $rule->pfid && $row->model !== '' && $row->swap_group === $rule->swap_group && in_array($region, $row->regions)) {
+          $target = $row->model;
+          break;
+        }
+      }
+    }
+    $combination = $target ? uc_restrict_purchase_sku_combination($product->nid, $target) : NULL;
+
+    if ($combination === NULL) {
+      $message = strtr(filter_xss_admin($config->get('message_refuse')), array(
+        '@product' => check_plain($product->title),
+        '@option' => check_plain(uc_restrict_purchase_option_names($product->data)),
+        '@country' => check_plain($country),
+        '@region' => check_plain($region !== '' ? $regions[$region] : t('no region')),
+      ));
+      form_set_error('', $message);
+      continue;
+    }
+    $swaps[] = array($product, $combination, $country, $regions[$region]);
+  }
+
+  if ($swaps && !form_get_errors()) {
+    uc_restrict_purchase_apply_swaps($order, $swaps);
+    $form_state['storage']['order'] = $order;
+  }
+}
+
+/**
+ * Finds the option combination that makes a SKU.
+ *
+ * @param int $nid
+ *   The product node ID.
+ * @param string $model
+ *   The SKU.
+ *
+ * @return array|null
+ *   Option IDs keyed by attribute ID, or NULL if the SKU is not an option
+ *   combination of the product.
+ */
+function uc_restrict_purchase_sku_combination($nid, $model) {
+  if (!db_table_exists('uc_product_adjustments')) {
+    return NULL;
+  }
+  $combination = db_query('SELECT combination FROM {uc_product_adjustments} WHERE nid = :nid AND model = :model', array(
+    ':nid' => $nid,
+    ':model' => $model,
+  ))->fetchField();
+  $combination = $combination ? unserialize($combination, array('allowed_classes' => FALSE)) : NULL;
+  return is_array($combination) && $combination ? $combination : NULL;
+}
+
+/**
+ * Gives the names of the options chosen in a cart item or order product.
+ *
+ * Cart items hold attribute ID => option ID; order products hold attribute
+ * name => (option ID => option name). Both are read.
+ *
+ * @param array $data
+ *   The item's data array.
+ *
+ * @return string
+ *   The option names, comma separated.
+ */
+function uc_restrict_purchase_option_names($data) {
+  $names = array();
+  if (!empty($data['attributes']) && is_array($data['attributes'])) {
+    foreach ($data['attributes'] as $value) {
+      if (is_array($value)) {
+        // Order product: the names are already there.
+        foreach ($value as $name) {
+          $names[] = $name;
+        }
+      }
+      elseif (is_numeric($value) && function_exists('uc_attribute_option_load') && ($option = uc_attribute_option_load($value))) {
+        $names[] = $option->name;
+      }
+    }
+  }
+  return implode(', ', $names);
+}
+
+/**
+ * Switches order products (and their cart items) to other option
+ * combinations, then rebuilds the order's products from the cart.
+ *
+ * @param UcOrder $order
+ *   The order in checkout; its products are replaced.
+ * @param array $swaps
+ *   Each: the order product, the new combination (option IDs keyed by
+ *   attribute ID), the country name and the region label.
+ */
+function uc_restrict_purchase_apply_swaps($order, array $swaps) {
+  $config = config('uc_restrict_purchase.regions');
+  $items = uc_cart_get_contents();
+
+  foreach ($swaps as $swap) {
+    list($product, $combination, $country, $region_label) = $swap;
+    $old = uc_restrict_purchase_option_names($product->data);
+
+    // The cart item this order product came from: same product and SKU.
+    foreach ($items as $item) {
+      if ($item->nid != $product->nid || !isset($item->model) || $item->model !== $product->model) {
+        continue;
+      }
+      foreach ($combination as $aid => $oid) {
+        $item->data['attributes'][$aid] = (string) $oid;
+      }
+      uc_cart_update_item($item);
+      $new = uc_restrict_purchase_option_names($item->data);
+      backdrop_set_message(strtr(filter_xss_admin($config->get('message_switch')), array(
+        '@product' => check_plain($product->title),
+        '@old' => check_plain($old),
+        '@new' => check_plain($new),
+        '@country' => check_plain($country),
+        '@region' => check_plain($region_label),
+      )), 'warning');
+      uc_order_comment_save($order->order_id, 0, t('@product switched from @old to @new for an address in @country (Restrict Purchase).', array(
+        '@product' => $product->title,
+        '@old' => $old,
+        '@new' => $new,
+        '@country' => $country,
+      )), 'admin');
+      break;
+    }
+  }
+
+  // Rebuild the order's products from the cart, as uc_cart_checkout() does
+  // when the cart changes, so prices and SKUs come from the new options.
+  // Line items are kept: shipping quotes were saved by this same submission.
+  $efq = new EntityFieldQuery();
+  $result = $efq->entityCondition('entity_type', 'uc_order_product')
+    ->propertyCondition('order_id', $order->order_id)
+    ->execute();
+  if (!empty($result['uc_order_product'])) {
+    uc_order_product_delete_multiple(array_keys($result['uc_order_product']));
+  }
+  $order->products = array();
+  $order->setProducts(uc_cart_get_contents(NULL, 'rebuild'));
+  // The order now matches the cart; nothing left to rebuild.
+  unset($_SESSION['uc_cart_order_rebuild']);
+  $order->line_items = uc_order_load_line_items($order);
+  uc_order_save($order);
 }
 
 /**

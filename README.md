@@ -1,8 +1,10 @@
 # Ubercart Restrict Purchase
 
-Limits who can buy each Ubercart product, by role. A club can sell some
-items to full members only, or a shop can sell trade items to reseller
-accounts only, while everyone can still see the product.
+Limits who can buy each Ubercart product: by role, and by the region of
+the customer's address. A club can sell some items to full members only, or
+a shop can sell trade items to reseller accounts only, while everyone can
+still see the product; and a product priced per region (UK / Europe /
+World) cannot be bought at the wrong region's price.
 
 - **Per product.** Tick the roles allowed to buy the product on its edit
   form. With no roles ticked, anyone can buy it.
@@ -15,10 +17,17 @@ accounts only, while everyone can still see the product.
 - **Really blocks the purchase.** The add to cart itself is refused, so
   catalog buttons, Views "Add to cart" fields and `cart/add` links cannot be
   used to get round the restriction.
+- **Regions.** Group the store's countries into regions you name (UK,
+  Europe, World, Asia...). A *Region restriction* product feature says which
+  regions each SKU is for. At checkout, an item whose SKU is not for the
+  region of the address is switched to the matching SKU (shown on the review
+  page, before payment) or refused.
 
 ## Requirements
 
 - Ubercart: Product (`uc_product`) and Cart (`uc_cart`).
+- Switching an item to another region's SKU needs Attributes (`uc_attribute`):
+  the SKUs are option combinations. Without it, a mismatch is refused.
 
 ## Installation
 

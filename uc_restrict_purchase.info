@@ -1,9 +1,9 @@
 name = Restrict Purchase
-description = Limits who can buy each product, by role. Users without one of the product's roles see a message instead of the Add to cart button, and optionally instead of the price.
+description = Limits who can buy each product: by role (a message instead of the Add to cart button), and by the region of the customer's address (switches the item to the right region's SKU at checkout, or refuses it).
 dependencies[] = uc_product
 dependencies[] = uc_cart
 package = Ubercart - extra
 backdrop = 1.x
 type = module
 
-configure = admin/store/settings/products
+configure = admin/store/settings/regions

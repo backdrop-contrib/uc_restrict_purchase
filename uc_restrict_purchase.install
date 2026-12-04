@@ -26,5 +26,73 @@ function uc_restrict_purchase_schema() {
     ),
     'primary key' => array('nid'),
   );
+  $schema['uc_restrict_purchase_region'] = uc_restrict_purchase_region_schema();
   return $schema;
+}
+
+/**
+ * Schema of the Region restriction product feature table.
+ *
+ * Shared by hook_schema() and the update that adds the table.
+ *
+ * @return array
+ *   The table definition.
+ */
+function uc_restrict_purchase_region_schema() {
+  return array(
+    'description' => 'Region restriction product features: the regions each SKU (or the whole product) may be bought for.',
+    'fields' => array(
+      'pfid' => array(
+        'description' => 'The product feature ID ({uc_product_features}.pfid).',
+        'type' => 'int',
+        'unsigned' => TRUE,
+        'not null' => TRUE,
+      ),
+      'nid' => array(
+        'description' => 'The product node ID.',
+        'type' => 'int',
+        'unsigned' => TRUE,
+        'not null' => TRUE,
+        'default' => 0,
+      ),
+      'model' => array(
+        'description' => 'The SKU this applies to; empty for any SKU of the product.',
+        'type' => 'varchar',
+        'length' => 255,
+        'not null' => TRUE,
+        'default' => '',
+      ),
+      'regions' => array(
+        'description' => 'Comma-separated region machine names the SKU may be bought for.',
+        'type' => 'text',
+        'not null' => TRUE,
+      ),
+      'swap_group' => array(
+        'description' => 'SKUs of the same product in the same group are swapped for each other to match the address region.',
+        'type' => 'varchar',
+        'length' => 64,
+        'not null' => TRUE,
+        'default' => '',
+      ),
+    ),
+    'primary key' => array('pfid'),
+    'indexes' => array(
+      'nid' => array('nid'),
+    ),
+  );
+}
+
+/**
+ * Adds the Region restriction product feature table and settings.
+ */
+function uc_restrict_purchase_update_1000() {
+  if (!db_table_exists('uc_restrict_purchase_region')) {
+    db_create_table('uc_restrict_purchase_region', uc_restrict_purchase_region_schema());
+  }
+  $config = config('uc_restrict_purchase.regions');
+  if ($config->isNew()) {
+    $defaults = json_decode(file_get_contents(backdrop_get_path('module', 'uc_restrict_purchase') . '/config/uc_restrict_purchase.regions.json'), TRUE);
+    unset($defaults['_config_name']);
+    $config->setData($defaults)->save();
+  }
 }
