@@ -27,7 +27,10 @@ unless the code sets `$node->uc_restrict_purchase_roles`.
 ## Regions
 
 For products whose SKUs are each sold to some places only, such as a
-membership with UK, Europe and World prices.
+membership with UK, Europe and World prices, or an electrical item with a
+UK, European or US mains plug (one SKU per plug; the customer is switched
+to the plug for their address). The region is found from the address the
+customer enters, not from their IP address.
 
 1. **Store > Configuration > Regions** (`admin/store/settings/regions`):
    add the regions, choose the region for countries not listed, and put

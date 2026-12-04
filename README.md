@@ -21,8 +21,10 @@ World) cannot be bought at the wrong region's price.
   Europe, World, Asia...). A *Region restriction* product feature says which
   regions each SKU is for. At checkout, an item whose SKU is not for the
   region of the address is switched to the matching SKU (shown on the review
-  page, before payment) or refused. The region comes from the address the
-  customer enters, and only orders placed through the checkout form are
+  page, before payment) or refused. For example, a membership priced for
+  UK / Europe / World postage, or an electrical item with a different mains
+  plug for the UK, Europe and the US. The region comes from the address the
+  customer enters (not their IP address), and only orders placed through the checkout form are
   checked: payment methods with their own checkout that skips it (such as
   PayPal Express Checkout) and orders created by staff are not.
 
