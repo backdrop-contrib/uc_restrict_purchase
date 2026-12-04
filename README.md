@@ -24,8 +24,8 @@ World) cannot be bought at the wrong region's price.
   page, before payment) or refused. For example, a membership priced for
   UK / Europe / World postage, or an electrical item with a different mains
   plug for the UK, Europe and the US. The region comes from the address the
-  customer enters (not their IP address), and only orders placed through the checkout form are
-  checked: payment methods with their own checkout that skips it (such as
+  customer enters (not their IP address), and only orders placed through
+  the checkout form are checked: payment methods with their own checkout that skips it (such as
   PayPal Express Checkout) and orders created by staff are not.
 
 ## Requirements
@@ -42,6 +42,20 @@ World) cannot be bought at the wrong region's price.
    the **Restrict purchase** tab.
 3. Edit each product and tick the roles that may buy it, under *Product
    information*.
+
+To restrict by region:
+
+4. At *Store > Configuration > Regions*, add the regions (for example UK,
+   Europe, World), choose the region for countries not listed, and put each
+   country in a region. Under *Checkout*, choose the address to check
+   (billing or delivery), whether a mismatch is switched or refused, and
+   the messages.
+5. Edit the product, open its **Features** tab, choose **Region
+   restriction** and click *Add*. Pick the SKU (or *Any*), whether it can
+   be bought *only in these regions* or *in every region except these*,
+   tick the regions, and give SKUs that are the same thing for different
+   regions the same **Swap group** (for example `1yr`). Add one feature per
+   SKU.
 
 See [MANUAL.md](MANUAL.md) for the settings and their limits.
 
