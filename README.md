@@ -59,7 +59,7 @@ Bugs and feature requests should be reported in the issue queue:
 https://github.com/backdrop-contrib/uc_restrict_purchase/issues
 
 ## Security
-Reviewed on 3 November 2026 for the kinds of vulnerability reported in the Drupal security advisories of 7 to 28 October 2026, and again (with the Regions feature) on 4 December 2026 for those up to 2 December 2026. Those advisories were for Drupal 10/11 and do not apply to Backdrop directly; this module was checked for the same classes of mistake.
+Reviewed on 4 December 2026 for the kinds of vulnerability reported in the Drupal security advisories up to 2 December 2026. Those advisories were for Drupal 10/11 and do not apply to Backdrop directly; this module was checked for the same classes of mistake.
 
 Please report security issues privately to security@backdropcms.org, not in the issue queue.
 
