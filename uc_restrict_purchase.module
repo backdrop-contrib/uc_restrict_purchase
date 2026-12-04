@@ -86,8 +86,9 @@ function uc_restrict_purchase_country_region($country_id) {
  *   A product node ID, or NULL for every product.
  *
  * @return array
- *   Feature rows keyed by pfid: pfid, nid, model, regions (array of machine
- *   names), swap_group.
+ *   Feature rows keyed by pfid: pfid, nid, model, mode ('allow': only the
+ *   regions; 'deny': all but them), regions (array of machine names),
+ *   swap_group.
  */
 function uc_restrict_purchase_region_features($nid = NULL) {
   $cache = &backdrop_static(__FUNCTION__, array());
@@ -148,9 +149,18 @@ function uc_restrict_purchase_region_feature_form($form, &$form_state, $node, $f
     '#default_value' => $row ? $row->model : '',
     '#description' => t('"Any" restricts every SKU of the product that has no restriction of its own.'),
   );
+  $form['uc_restrict_purchase_mode'] = array(
+    '#type' => 'radios',
+    '#title' => t('Can be bought for addresses'),
+    '#options' => array(
+      'allow' => t('Only in these regions'),
+      'deny' => t('In every region except these'),
+    ),
+    '#default_value' => $row ? $row->mode : 'allow',
+  );
   $form['uc_restrict_purchase_regions'] = array(
     '#type' => 'checkboxes',
-    '#title' => t('Can be bought for addresses in'),
+    '#title' => t('Regions'),
     '#options' => array_map('check_plain', $regions),
     '#default_value' => $row ? $row->regions : array(),
     '#required' => TRUE,
@@ -181,8 +191,11 @@ function uc_restrict_purchase_region_feature_form_validate($form, &$form_state) 
   $pfid = isset($values['pfid']) ? $values['pfid'] : 0;
   $model = $values['uc_restrict_purchase_model'];
   $group = $model === '' ? '' : trim($values['uc_restrict_purchase_swap_group']);
-  $mine = array_filter($values['uc_restrict_purchase_regions']);
   $regions = uc_restrict_purchase_regions();
+  $mine = uc_restrict_purchase_rule_allowed_regions((object) array(
+    'mode' => $values['uc_restrict_purchase_mode'],
+    'regions' => array_values(array_filter($values['uc_restrict_purchase_regions'])),
+  ));
 
   foreach (uc_restrict_purchase_region_features($values['nid']) as $other) {
     if ($other->pfid == $pfid) {
@@ -194,7 +207,7 @@ function uc_restrict_purchase_region_feature_form_validate($form, &$form_state) 
         : t('SKU %sku already has a Region restriction.', array('%sku' => $model)));
     }
     elseif ($group !== '' && $other->swap_group === $group) {
-      $overlap = array_intersect($mine, $other->regions);
+      $overlap = array_intersect($mine, uc_restrict_purchase_rule_allowed_regions($other));
       if ($overlap) {
         $labels = array();
         foreach ($overlap as $name) {
@@ -220,6 +233,7 @@ function uc_restrict_purchase_region_feature_form_submit($form, &$form_state) {
     'pfid' => isset($values['pfid']) ? $values['pfid'] : NULL,
     'nid' => $values['nid'],
     'model' => $values['uc_restrict_purchase_model'],
+    'mode' => $values['uc_restrict_purchase_mode'] == 'deny' ? 'deny' : 'allow',
     'regions' => array_values(array_filter($values['uc_restrict_purchase_regions'])),
     'swap_group' => $values['uc_restrict_purchase_model'] === '' ? '' : trim($values['uc_restrict_purchase_swap_group']),
   );
@@ -229,7 +243,9 @@ function uc_restrict_purchase_region_feature_form_submit($form, &$form_state) {
     $labels[] = isset($regions[$name]) ? $regions[$name] : $name;
   }
   $description = t('<strong>SKU:</strong> @sku<br />', array('@sku' => $row['model'] === '' ? t('Any') : $row['model']));
-  $description .= t('<strong>Regions:</strong> @regions', array('@regions' => implode(', ', $labels)));
+  $description .= $row['mode'] == 'deny'
+    ? t('<strong>Regions:</strong> all except @regions', array('@regions' => implode(', ', $labels)))
+    : t('<strong>Regions:</strong> @regions', array('@regions' => implode(', ', $labels)));
   if ($row['swap_group'] !== '') {
     $description .= '<br />' . t('<strong>Swap group:</strong> @group', array('@group' => $row['swap_group']));
   }
@@ -290,6 +306,40 @@ function uc_restrict_purchase_region_rule($nid, $model) {
 }
 
 /**
+ * Says whether a Region restriction lets a SKU be bought for a region.
+ *
+ * @param object $rule
+ *   A feature row: mode ('allow' or 'deny') and regions (machine names).
+ * @param string $region
+ *   A region machine name, or '' for a country in no region.
+ *
+ * @return bool
+ *   TRUE if the SKU may be bought for that region.
+ */
+function uc_restrict_purchase_rule_allows($rule, $region) {
+  if ($region === '') {
+    // In no region: only "every region except" lets it through.
+    return $rule->mode == 'deny';
+  }
+  $listed = in_array($region, $rule->regions);
+  return $rule->mode == 'deny' ? !$listed : $listed;
+}
+
+/**
+ * Lists the regions a Region restriction lets a SKU be bought for.
+ *
+ * @param object $rule
+ *   A feature row: mode and regions.
+ *
+ * @return array
+ *   Region machine names.
+ */
+function uc_restrict_purchase_rule_allowed_regions($rule) {
+  $all = array_keys(uc_restrict_purchase_regions());
+  return $rule->mode == 'deny' ? array_values(array_diff($all, $rule->regions)) : array_values(array_intersect($all, $rule->regions));
+}
+
+/**
  * Implements hook_form_FORM_ID_alter() for uc_cart_checkout_form().
  *
  * Adds the region check after Ubercart's own validation, which is what
@@ -336,14 +386,14 @@ function uc_restrict_purchase_checkout_validate($form, &$form_state) {
   $swaps = array();
   foreach ($order->products as $product) {
     $rule = uc_restrict_purchase_region_rule($product->nid, $product->model);
-    if (!$rule || ($region !== '' && in_array($region, $rule->regions))) {
+    if (!$rule || uc_restrict_purchase_rule_allows($rule, $region)) {
       continue;
     }
 
     $target = NULL;
     if ($switch && $region !== '' && $rule->swap_group !== '') {
       foreach (uc_restrict_purchase_region_features($product->nid) as $row) {
-        if ($row->pfid != $rule->pfid && $row->model !== '' && $row->swap_group === $rule->swap_group && in_array($region, $row->regions)) {
+        if ($row->pfid != $rule->pfid && $row->model !== '' && $row->swap_group === $rule->swap_group && uc_restrict_purchase_rule_allows($row, $region)) {
           $target = $row->model;
           break;
         }
@@ -358,6 +408,8 @@ function uc_restrict_purchase_checkout_validate($form, &$form_state) {
         '@country' => check_plain($country),
         '@region' => check_plain($region !== '' ? $regions[$region] : t('no region')),
       ));
+      // A product without options leaves "()" from "@product (@option)".
+      $message = str_replace(array(' ()', '()'), '', $message);
       form_set_error('', $message);
       continue;
     }

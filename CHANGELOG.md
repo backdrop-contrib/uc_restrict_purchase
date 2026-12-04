@@ -4,7 +4,7 @@
 
 ### Added
 - Regions: Store > Configuration > Regions groups the store's countries into named regions, with a default region for the rest.
-- "Region restriction" product feature: the regions each SKU (or the whole product) may be bought for, and a swap group.
+- "Region restriction" product feature: the regions each SKU (or the whole product) may be bought for - only these regions, or every region except these - and a swap group.
 - Checkout check on Review order: an item whose SKU is not for the region of the billing (or delivery) address is switched to the SKU in its swap group for that region, with a message and an order comment, or refused.
 
 ## 1.x-1.0.0-beta2 (unreleased)

@@ -35,7 +35,9 @@ membership with UK, Europe and World prices.
    listed; countries installed later fall into the default region.
 2. On the product, **Features** tab, add a **Region restriction** for each
    SKU (or one for "Any" SKU):
-   - **Can be bought for addresses in**: one or more regions.
+   - **Can be bought for addresses**: *only in these regions*, or *in every
+     region except these* (for a product that must not be sold to some
+     markets), and the regions.
    - **Swap group**: SKUs that are the same thing for different regions
      share a group, e.g. `1yr` on the UK, Europe and World one-year SKUs.
      Within a group each region can have only one SKU.
@@ -54,7 +56,11 @@ item is checked against the region of the address country:
 - **Refuse**: the customer stays on the checkout page with the message and
   changes the item in the cart.
 
-A country in no region (no default set) cannot buy a region-restricted item.
+A country in no region (no default set) cannot buy an item restricted to
+"only these regions", but can buy one restricted to "every region except".
+
+To stop a product being sold to some markets, add one Region restriction
+for "Any" SKU, *every region except* those markets, and no swap group.
 A region cannot be deleted while a product feature or the default uses it.
 
 ## Where it applies

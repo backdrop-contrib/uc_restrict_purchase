@@ -62,8 +62,15 @@ function uc_restrict_purchase_region_schema() {
         'not null' => TRUE,
         'default' => '',
       ),
+      'mode' => array(
+        'description' => "'allow': only the regions listed; 'deny': every region except them.",
+        'type' => 'varchar',
+        'length' => 8,
+        'not null' => TRUE,
+        'default' => 'allow',
+      ),
       'regions' => array(
-        'description' => 'Comma-separated region machine names the SKU may be bought for.',
+        'description' => 'Comma-separated region machine names (see mode).',
         'type' => 'text',
         'not null' => TRUE,
       ),
