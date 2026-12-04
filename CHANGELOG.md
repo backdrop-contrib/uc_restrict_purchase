@@ -7,6 +7,10 @@
 - "Region restriction" product feature: the regions each SKU (or the whole product) may be bought for - only these regions, or every region except these - and a swap group.
 - Checkout check on Review order: an item whose SKU is not for the region of the billing (or delivery) address is switched to the SKU in its swap group for that region, with a message and an order comment, or refused.
 
+### Security
+- The region check runs on every checkout submission that can open the review page, not only the "Review order" button.
+- The Region restriction feature form refuses a feature that belongs to another product (Ubercart's feature edit page does not check the feature ID in the URL against the product).
+
 ## 1.x-1.0.0-beta2 (unreleased)
 
 ### Added
