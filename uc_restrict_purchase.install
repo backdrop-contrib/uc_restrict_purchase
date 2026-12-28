@@ -23,11 +23,43 @@ function uc_restrict_purchase_schema() {
         'type' => 'text',
         'not null' => TRUE,
       ),
-    ),
+    ) + uc_restrict_purchase_notice_fields(),
     'primary key' => array('nid'),
   );
   $schema['uc_restrict_purchase_region'] = uc_restrict_purchase_region_schema();
   return $schema;
+}
+
+/**
+ * Columns holding a product's own message and button.
+ *
+ * Shared by hook_schema() and the update that adds them.
+ *
+ * @return array
+ *   Field definitions keyed by column name.
+ */
+function uc_restrict_purchase_notice_fields() {
+  return array(
+    'message' => array(
+      'description' => 'Message for users who cannot buy the product; empty for the site-wide message.',
+      'type' => 'text',
+      'not null' => FALSE,
+    ),
+    'button_label' => array(
+      'description' => 'Button label for users who cannot buy the product; empty for the site-wide button.',
+      'type' => 'varchar',
+      'length' => 255,
+      'not null' => TRUE,
+      'default' => '',
+    ),
+    'button_url' => array(
+      'description' => 'Button link: a path on this site or a full URL.',
+      'type' => 'varchar',
+      'length' => 255,
+      'not null' => TRUE,
+      'default' => '',
+    ),
+  );
 }
 
 /**
@@ -101,5 +133,16 @@ function uc_restrict_purchase_update_1000() {
     $defaults = json_decode(file_get_contents(backdrop_get_path('module', 'uc_restrict_purchase') . '/config/uc_restrict_purchase.regions.json'), TRUE);
     unset($defaults['_config_name']);
     $config->setData($defaults)->save();
+  }
+}
+
+/**
+ * Adds a message and button of its own to each restricted product.
+ */
+function uc_restrict_purchase_update_1001() {
+  foreach (uc_restrict_purchase_notice_fields() as $name => $spec) {
+    if (!db_field_exists('uc_restrict_purchase', $name)) {
+      db_add_field('uc_restrict_purchase', $name, $spec);
+    }
   }
 }

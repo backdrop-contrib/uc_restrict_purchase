@@ -10,6 +10,24 @@ removes the restriction.
 Products saved by code (imports, bulk updates) keep their restriction
 unless the code sets `$node->uc_restrict_purchase_roles`.
 
+### A message and button of its own
+
+Under the roles, **Message and button for users who cannot buy this product**
+replaces the site-wide message and button for that product. Leave a part
+empty to use the site-wide one.
+
+- **Message**: links and simple formatting are allowed. It is also shown when
+  an add to cart is refused and when the product is removed from a cart.
+- **Button label / Button link**: fill in both or neither. This button shows
+  to everyone who cannot buy the product, logged in or not. Links to account
+  pages (`user/login`, `user/register`) return the user to the product.
+
+For example, a "join" product for the *anonymous* role can send logged-in
+members to the renewal product, and a "renewal" product for the
+*authenticated* role can ask visitors to log in first.
+
+The text is kept only while the product has a role ticked.
+
 ## Settings
 
 *Store > Configuration > Products*, **Restrict purchase** tab:
