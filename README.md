@@ -12,7 +12,8 @@ World) cannot be bought at the wrong region's price.
   product see a message ("Only full members can purchase these items."), or
   a button such as "Log in to purchase" with the message below it. The
   button can link to the login page or a join page, and brings the user
-  back to the product afterwards.
+  back to the product afterwards. Set for the whole store, and different for
+  any product that needs its own.
 - **Prices can be hidden too**, on the product page.
 - **Really blocks the purchase.** The add to cart itself is refused, so
   catalog buttons, Views "Add to cart" fields and `cart/add` links cannot be
@@ -73,7 +74,7 @@ Bugs and feature requests should be reported in the issue queue:
 https://github.com/backdrop-contrib/uc_restrict_purchase/issues
 
 ## Security
-Reviewed on 4 December 2026 for the kinds of vulnerability reported in the Drupal security advisories up to 2 December 2026. Those advisories were for Drupal 10/11 and do not apply to Backdrop directly; this module was checked for the same classes of mistake.
+Reviewed on 28 December 2026 for the kinds of vulnerability reported in the Drupal security advisories up to 16 December 2026. Those advisories were for Drupal 10/11 and do not apply to Backdrop directly; this module was checked for the same classes of mistake.
 
 Please report security issues privately to security@backdropcms.org, not in the issue queue.
 

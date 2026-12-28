@@ -676,6 +676,23 @@ function uc_restrict_purchase_product_settings_validate($form, &$form_state) {
 }
 
 /**
+ * Element validation handler: a product's own button needs a label and link.
+ */
+function uc_restrict_purchase_product_notice_validate($element, &$form_state) {
+  $label = trim($form_state['values']['uc_restrict_purchase_button_label']);
+  $url = trim($form_state['values']['uc_restrict_purchase_button_url']);
+  if ($url !== '' && $label === '') {
+    form_set_error('uc_restrict_purchase_button_label', t('Enter a button label, or clear the button link.'));
+  }
+  if ($label !== '' && $url === '') {
+    form_set_error('uc_restrict_purchase_button_url', t('Enter a button link, or clear the button label.'));
+  }
+  elseif (url_is_external($url) && !preg_match('@^https?://@i', $url)) {
+    form_set_error('uc_restrict_purchase_button_url', t('A full URL must start with http:// or https://.'));
+  }
+}
+
+/**
  * Form submission handler: saves the Restrict purchase settings.
  *
  * The product settings form uses its own submit handler rather than
@@ -716,6 +733,39 @@ function uc_restrict_purchase_form_alter(&$form, &$form_state, $form_id) {
       '#default_value' => $default,
       '#description' => t('Leave all unticked to let anyone buy it. Users with any ticked role can buy it.'),
     );
+    $own = array();
+    foreach (array('message', 'button_label', 'button_url') as $name) {
+      $property = 'uc_restrict_purchase_' . $name;
+      $own[$name] = isset($node->$property) ? $node->$property : '';
+    }
+    $form['base']['uc_restrict_purchase_notice'] = array(
+      '#type' => 'fieldset',
+      '#title' => t('Message and button for users who cannot buy this product'),
+      '#description' => t('Only used while roles are ticked above. Leave empty to use the message and button set for the whole store.'),
+      '#collapsible' => TRUE,
+      '#collapsed' => implode('', $own) === '',
+      '#element_validate' => array('uc_restrict_purchase_product_notice_validate'),
+    );
+    $form['base']['uc_restrict_purchase_notice']['uc_restrict_purchase_message'] = array(
+      '#type' => 'textarea',
+      '#title' => t('Message'),
+      '#default_value' => $own['message'],
+      '#rows' => 2,
+      '#description' => t('Also shown if the product is removed from their cart. Links and simple formatting are allowed.'),
+    );
+    $form['base']['uc_restrict_purchase_notice']['uc_restrict_purchase_button_label'] = array(
+      '#type' => 'textfield',
+      '#title' => t('Button label'),
+      '#default_value' => $own['button_label'],
+      '#maxlength' => 255,
+    );
+    $form['base']['uc_restrict_purchase_notice']['uc_restrict_purchase_button_url'] = array(
+      '#type' => 'textfield',
+      '#title' => t('Button link'),
+      '#default_value' => $own['button_url'],
+      '#maxlength' => 255,
+      '#description' => t('A path on this site, such as %login, or a full URL. Shown to everyone who cannot buy the product, logged in or not.', array('%login' => 'user/login')),
+    );
     return;
   }
 
@@ -735,7 +785,7 @@ function uc_restrict_purchase_form_alter(&$form, &$form_state, $form_id) {
       $form[$key]['#access'] = FALSE;
     }
   }
-  if ($notice = uc_restrict_purchase_notice()) {
+  if ($notice = uc_restrict_purchase_notice($node)) {
     $form['uc_restrict_purchase_notice'] = $notice;
   }
 }
@@ -749,15 +799,25 @@ function uc_restrict_purchase_node_load($nodes, $types) {
     if (uc_product_is_product($node->type)) {
       $nids[] = $node->nid;
       $node->uc_restrict_purchase = array();
+      $node->uc_restrict_purchase_message = '';
+      $node->uc_restrict_purchase_button_label = '';
+      $node->uc_restrict_purchase_button_url = '';
     }
   }
   if (!$nids) {
     return;
   }
-  $result = db_query('SELECT nid, roles FROM {uc_restrict_purchase} WHERE nid IN (:nids)', array(':nids' => $nids));
+  // All columns, so that products still load between new code being uploaded
+  // and update.php adding the message and button columns.
+  $result = db_query('SELECT * FROM {uc_restrict_purchase} WHERE nid IN (:nids)', array(':nids' => $nids));
   foreach ($result as $row) {
     $roles = array_filter(explode(',', $row->roles));
     $nodes[$row->nid]->uc_restrict_purchase = array_combine($roles, $roles);
+    foreach (array('message', 'button_label', 'button_url') as $column) {
+      if (isset($row->$column)) {
+        $nodes[$row->nid]->{'uc_restrict_purchase_' . $column} = $row->$column;
+      }
+    }
   }
 }
 
@@ -780,9 +840,15 @@ function uc_restrict_purchase_node_update(Node $node) {
   }
   $roles = array_values(array_filter((array) $node->uc_restrict_purchase_roles));
   if ($roles) {
+    $fields = array('roles' => implode(',', $roles));
+    foreach (array('message', 'button_label', 'button_url') as $column) {
+      if (isset($node->{'uc_restrict_purchase_' . $column})) {
+        $fields[$column] = trim($node->{'uc_restrict_purchase_' . $column});
+      }
+    }
     db_merge('uc_restrict_purchase')
       ->key(array('nid' => $node->nid))
-      ->fields(array('roles' => implode(',', $roles)))
+      ->fields($fields)
       ->execute();
   }
   else {
@@ -823,7 +889,7 @@ function uc_restrict_purchase_node_view(Node $node, $view_mode, $langcode) {
     }
   }
 
-  if ($notice = uc_restrict_purchase_notice()) {
+  if ($notice = uc_restrict_purchase_notice($node)) {
     $field = $config->get('message_field');
     $notice['#weight'] = isset($node->content[$field]['#weight']) ? $node->content[$field]['#weight'] : 10;
     $node->content['uc_restrict_purchase_notice'] = $notice;
@@ -841,7 +907,7 @@ function uc_restrict_purchase_uc_add_to_cart($nid, $qty, $data) {
   if (!$node || uc_restrict_purchase_allowed($node)) {
     return array();
   }
-  $message = uc_restrict_purchase_message();
+  $message = uc_restrict_purchase_message($node);
   return array(array(
     'success' => FALSE,
     'message' => $message !== '' ? $message : t('Sorry, you cannot buy %title.', array('%title' => $node->title)),
@@ -868,7 +934,7 @@ function uc_restrict_purchase_uc_cart_alter(&$items) {
     }
     $node = node_load($item->nid);
     if ($node && !uc_restrict_purchase_allowed($node)) {
-      $removed[$item->cart_item_id] = $node->title;
+      $removed[$item->cart_item_id] = $node;
       unset($items[$key]);
     }
   }
@@ -880,9 +946,14 @@ function uc_restrict_purchase_uc_cart_alter(&$items) {
   // Any order already started from this cart must be rebuilt without them.
   $_SESSION['uc_cart_order_rebuild'] = TRUE;
 
-  $message = uc_restrict_purchase_message();
-  foreach (array_unique($removed) as $title) {
-    backdrop_set_message(t('%title has been removed from your cart.', array('%title' => $title)) . ($message !== '' ? ' ' . $message : ''), 'warning');
+  // One message per product, however many cart lines it had.
+  $products = array();
+  foreach ($removed as $node) {
+    $products[$node->nid] = $node;
+  }
+  foreach ($products as $node) {
+    $message = uc_restrict_purchase_message($node);
+    backdrop_set_message(t('%title has been removed from your cart.', array('%title' => $node->title)) . ($message !== '' ? ' ' . $message : ''), 'warning');
   }
 }
 
@@ -912,11 +983,18 @@ function uc_restrict_purchase_allowed(Node $node, $account = NULL) {
 /**
  * Builds what users who cannot buy a product see in place of the button.
  *
+ * A product with a button of its own shows it to everyone who cannot buy the
+ * product, logged in or not: it was chosen for this product's audience.
+ * Otherwise the site-wide button settings apply.
+ *
+ * @param Node $node
+ *   The loaded product node.
+ *
  * @return array
  *   A render array: the button (when configured and shown to this user)
  *   followed by the message, or an empty array if there is nothing to show.
  */
-function uc_restrict_purchase_notice() {
+function uc_restrict_purchase_notice(Node $node) {
   global $user;
   $config = config('uc_restrict_purchase.settings');
   $notice = array(
@@ -928,10 +1006,21 @@ function uc_restrict_purchase_notice() {
   $url = trim((string) $config->get('button_url'));
   $show_button = $config->get('display') == 'button' && $label !== '' && $url !== ''
     && (!$user->uid || !$config->get('button_anonymous_only'));
+  // Bring the user back to the product after logging in or joining.
+  $return = !url_is_external($url);
+
+  if (!empty($node->uc_restrict_purchase_button_label) && !empty($node->uc_restrict_purchase_button_url)) {
+    $label = $node->uc_restrict_purchase_button_label;
+    $url = $node->uc_restrict_purchase_button_url;
+    $show_button = TRUE;
+    // Only account pages: a button to another product must not carry a
+    // destination, or that product's own forms would return here.
+    $return = (bool) preg_match('@^user(/|$)@', $url);
+  }
+
   if ($show_button) {
     $options = array('attributes' => array('class' => array('button', 'uc-restrict-purchase-button')));
-    // Bring the user back to the product after logging in or joining.
-    if (!url_is_external($url)) {
+    if ($return) {
       $options['query'] = backdrop_get_destination();
     }
     $notice['button'] = array(
@@ -939,7 +1028,7 @@ function uc_restrict_purchase_notice() {
     );
   }
 
-  $message = uc_restrict_purchase_message();
+  $message = uc_restrict_purchase_message($node);
   if ($message !== '') {
     $notice['message'] = array(
       '#markup' => $message,
@@ -952,12 +1041,23 @@ function uc_restrict_purchase_notice() {
 }
 
 /**
- * Returns the configured message, filtered for output.
+ * Returns the message for a product, filtered for output.
+ *
+ * The product's own message is written by whoever may edit the product, so it
+ * gets a shorter list of tags than the site-wide one, which only store
+ * administrators can set.
+ *
+ * @param Node $node
+ *   The loaded product node.
  *
  * @return string
  *   The message as safe HTML, or an empty string if none is set.
  */
-function uc_restrict_purchase_message() {
+function uc_restrict_purchase_message(Node $node) {
+  $own = isset($node->uc_restrict_purchase_message) ? trim((string) $node->uc_restrict_purchase_message) : '';
+  if ($own !== '') {
+    return filter_xss($own, array('a', 'em', 'strong', 'br', 'p', 'ul', 'ol', 'li'));
+  }
   $message = trim((string) config_get('uc_restrict_purchase.settings', 'message'));
   return $message === '' ? '' : filter_xss_admin($message);
 }

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.x-1.0.0-beta4 (2026-12-28)
+
+Git tag: `1.x-1.0.0-beta4`.
+
+### Added
+- A message and button of its own for each restricted product, on the product's edit form. Empty = the site-wide ones. Run update.php.
+
 ## 1.x-1.0.0-beta3 (2026-12-04)
 
 Git tag: `1.x-1.0.0-beta3`.
